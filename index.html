@@ -345,6 +345,18 @@ footer{border-top:1px solid var(--line);padding-top:clamp(60px,8vw,90px)}
 .lb-grid figure{overflow:hidden;cursor:zoom-in;position:relative;height:100%}
 @media (max-width:560px){.lb-grid{grid-template-columns:1fr;grid-auto-rows:260px}}
 .lb-grid figure:hover img{filter:grayscale(0);transform:scale(1.05)}
+/* video tiles: poster + play mark + running time */
+.lb-grid figure.vid{cursor:pointer}
+.lb-grid figure.vid::before{content:"";position:absolute;top:50%;left:50%;z-index:1;width:64px;height:64px;
+  transform:translate(-50%,-50%);border-radius:50%;border:1px solid rgba(255,255,255,.55);
+  background:rgba(22,61,99,.82);backdrop-filter:blur(6px);transition:.4s var(--ease)}
+.lb-grid figure.vid::after{content:"";position:absolute;top:50%;left:50%;z-index:2;
+  transform:translate(-38%,-50%);border-style:solid;border-width:11px 0 11px 18px;
+  border-color:transparent transparent transparent #fff}
+.lb-grid figure.vid:hover::before{background:var(--navy);transform:translate(-50%,-50%) scale(1.08)}
+.lb-grid figure.vid figcaption{position:absolute;left:14px;bottom:14px;z-index:2;
+  font-family:var(--m);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#fff;
+  background:rgba(10,12,15,.72);backdrop-filter:blur(6px);padding:7px 13px;border-radius:40px}
 /* single-image zoom viewer */
 .lb-zoom{position:fixed;inset:0;z-index:9995;background:rgba(6,7,9,.97);backdrop-filter:blur(10px);
   display:none;place-items:center;padding:0;cursor:zoom-out}
@@ -354,6 +366,9 @@ footer{border-top:1px solid var(--line);padding-top:clamp(60px,8vw,90px)}
   opacity:0;transform:scale(.97);
   transition:opacity .45s var(--ease),transform .5s var(--ease)}
 .lb-zoom.open img{opacity:1;transform:scale(1)}
+.lb-zoom video{height:88vh;width:auto;max-width:92vw;aspect-ratio:auto 9/16;object-fit:contain;
+  background:#000;cursor:auto}
+.lb-zoom img[hidden],.lb-zoom video[hidden]{display:none}
 .lb-zoom .zclose{position:absolute;top:clamp(16px,3vw,30px);right:clamp(16px,3vw,30px);
   width:46px;height:46px;border:1px solid var(--line);border-radius:50%;color:#fff;background:none;
   cursor:pointer;display:grid;place-items:center;transition:.4s var(--ease);z-index:2}
@@ -712,7 +727,7 @@ footer{border-top:1px solid var(--line);padding-top:clamp(60px,8vw,90px)}
     <button type="button" class="proj-card reveal" data-cursor-view
          data-title="Offices" data-sub="12 projects">
       <img src="images/Offices/288da9bc-871e-4c83-9ed1-d4e2757229f1.jpg" loading="lazy" alt="Offices — Elements Interiors" />
-      <span class="count">12 photos</span>
+      <span class="count">18 photos · 2 videos</span>
       <span class="cap"><span><span class="idx">04</span><span class="nm">Offices</span><span class="meta">DESIGN · FINISHING · MEP</span></span></span>
     </button>
     <button type="button" class="proj-card reveal" data-cursor-view
@@ -913,6 +928,7 @@ footer{border-top:1px solid var(--line);padding-top:clamp(60px,8vw,90px)}
   <button class="zclose" id="zClose" aria-label="Close image">✕</button>
   <button class="znav zprev" id="zPrev" aria-label="Previous image">‹</button>
   <img src="" alt="" id="zImg">
+  <video id="zVid" controls playsinline preload="none" hidden></video>
   <button class="znav znext" id="zNext" aria-label="Next image">›</button>
 </div>
 
@@ -1089,7 +1105,8 @@ if(!reduce){
   }));
 })();
 
-/* ===== LIGHTBOX GALLERY ===== */
+/* ===== LIGHTBOX GALLERY =====
+   An entry is an image path, or {video,poster,name,time} for a clip. */
 const GALLERIES={
  "Commercial Buildings":[
   "images/Commercial%20buildings/f6e6182a-78b8-4b93-86be-b5e916f61250.jpg",
@@ -1127,6 +1144,12 @@ const GALLERIES={
  ],
  "Offices":[
   "images/Offices/288da9bc-871e-4c83-9ed1-d4e2757229f1.jpg",
+  {video:"videos/office-etihad-rail.mp4",poster:"videos/office-etihad-rail-poster.jpg",name:"Etihad Rail Jordan",time:"1:56"},
+  "images/Offices/etihad-rail-reception.jpg",
+  "images/Offices/etihad-rail-meeting-room.jpg",
+  "images/Offices/etihad-rail-open-office.jpg",
+  {video:"videos/office-nicc.mp4",poster:"videos/office-nicc-poster.jpg",name:"NICC",time:"1:56"},
+  "images/Offices/nicc-meeting-room.jpg",
   "images/Offices/office-new-01.jpeg",
   "images/Offices/office-new-02.jpeg",
   "images/Offices/office-new-03.jpeg",
@@ -1210,7 +1233,7 @@ const PROJECT_LISTS={
 const lb=document.getElementById('lb'),lbGrid=document.getElementById('lbGrid'),
       lbTitle=document.getElementById('lbTitle'),lbSub=document.getElementById('lbSub'),
       lbNote=document.getElementById('lbNote'),lbClose=document.getElementById('lbClose');
-let curSet=[];               /* images in the currently open gallery */
+let curSet=[];               /* images and videos in the currently open gallery */
 document.querySelectorAll('.proj-card').forEach((item)=>{
   item.addEventListener('click',()=>{
     const title=item.dataset.title.replace('&amp;','&');
@@ -1222,11 +1245,17 @@ document.querySelectorAll('.proj-card').forEach((item)=>{
       : '';
     lbGrid.innerHTML='';
     curSet=(GALLERIES[title]||[]).slice();
-    curSet.forEach((src,idx)=>{
+    curSet.forEach((it,idx)=>{
       const f=document.createElement('figure');
       const im=document.createElement('img');
-      im.loading='lazy';im.src=src;im.alt=title+' — image '+(idx+1);
+      im.loading='lazy';im.src=it.video?it.poster:it;
+      im.alt=it.video?it.name+' — video walkthrough':title+' — image '+(idx+1);
       f.appendChild(im);
+      if(it.video){
+        const c=document.createElement('figcaption');
+        c.textContent=it.name+' · '+it.time;
+        f.classList.add('vid');f.appendChild(c);
+      }
       f.addEventListener('click',()=>openZoom(idx));
       lbGrid.appendChild(f);
     });
@@ -1238,22 +1267,35 @@ function closeLb(){lb.classList.remove('open');document.body.style.overflow='';}
 lbClose.addEventListener('click',closeLb);
 lb.addEventListener('click',e=>{if(e.target===lb)closeLb();});
 
-/* ===== SINGLE-IMAGE ZOOM VIEWER ===== */
+/* ===== SINGLE IMAGE / VIDEO VIEWER ===== */
 const lbZoom=document.getElementById('lbZoom'),zImg=document.getElementById('zImg'),
       zClose=document.getElementById('zClose'),zPrev=document.getElementById('zPrev'),
-      zNext=document.getElementById('zNext');
+      zNext=document.getElementById('zNext'),zVid=document.getElementById('zVid');
 let zi=0;
-function showZoom(){ if(!curSet.length)return; zImg.src=curSet[zi]; }
-function openZoom(i){ zi=i; showZoom(); lbZoom.classList.add('open'); document.body.style.overflow='hidden'; }
-function closeZoom(){ lbZoom.classList.remove('open'); if(lb.classList.contains('open'))document.body.style.overflow='hidden'; }
+/* pause and drop the source, so a closed or skipped clip stops playing and downloading */
+function stopVid(){ if(!zVid.getAttribute('src'))return; zVid.pause(); zVid.removeAttribute('src'); zVid.load(); }
+function showZoom(){
+  if(!curSet.length)return;
+  const it=curSet[zi];
+  stopVid();
+  zImg.hidden=!!it.video; zVid.hidden=!it.video;
+  if(it.video){ zVid.poster=it.poster; zVid.src=it.video; zVid.setAttribute('aria-label',it.name+' — video walkthrough'); }
+  else zImg.src=it;
+}
+/* a click on a video tile starts it; arriving with the arrows leaves it on its poster */
+function openZoom(i){ zi=i; showZoom(); lbZoom.classList.add('open'); document.body.style.overflow='hidden';
+  if(curSet[i].video)zVid.play().catch(()=>{}); }
+function closeZoom(){ stopVid(); lbZoom.classList.remove('open'); if(lb.classList.contains('open'))document.body.style.overflow='hidden'; }
 function step(d){ zi=(zi+d+curSet.length)%curSet.length; showZoom(); }
 zClose.addEventListener('click',closeZoom);
 zPrev.addEventListener('click',e=>{e.stopPropagation();step(-1);});
 zNext.addEventListener('click',e=>{e.stopPropagation();step(1);});
+zVid.addEventListener('click',e=>e.stopPropagation());
 lbZoom.addEventListener('click',closeZoom);
 addEventListener('keydown',e=>{
   if(e.key==='Escape'){ if(lbZoom.classList.contains('open'))closeZoom(); else if(lb.classList.contains('open'))closeLb(); }
   if(!lbZoom.classList.contains('open'))return;
+  if(e.target===zVid)return;   /* focused player keeps the arrows for seeking */
   if(e.key==='ArrowLeft')step(-1);
   if(e.key==='ArrowRight')step(1);
 });
